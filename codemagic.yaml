@@ -1,0 +1,54 @@
+# Сборка iOS-версии «Путь чемпиона» в Codemagic и загрузка в App Store Connect.
+# Запускается вручную: Codemagic -> Start new build -> ios-release.
+#
+# Один раз настроить в Codemagic (ключи в репозиторий не добавлять):
+#  1) Team settings -> Team integrations -> Developer Portal -> Manage keys -> Add key:
+#     ключ App Store Connect API (роль App Manager). Имя ключа: champion_way_asc
+#  2) Code signing identities: сертификат Apple Distribution и профиль App Store
+#     для com.satzhanova.championWay.
+# Перед первой сборкой в App Store Connect должно быть создано приложение
+# с Bundle ID com.satzhanova.championWay.
+
+workflows:
+  ios-release:
+    name: iOS release (App Store)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+
+    integrations:
+      app_store_connect: champion_way_asc
+
+    environment:
+      flutter: 3.44.7
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.satzhanova.championWay
+
+    scripts:
+      - name: Зависимости
+        script: flutter pub get
+
+      - name: Настроить подпись в Xcode-проекте
+        script: xcode-project use-profiles
+
+      # Версия (1.0.2) берётся из pubspec.yaml. Номер сборки растёт сам:
+      # PROJECT_BUILD_NUMBER увеличивается с каждой сборкой в Codemagic.
+      - name: Собрать IPA
+        script: |
+          flutter build ipa --release \
+            --build-number=$((PROJECT_BUILD_NUMBER + 3)) \
+            --export-options-plist=/Users/builder/export_options.plist
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Сборка только загружается. Внешнее тестирование и отправку
+        # на проверку включаете вы в App Store Connect.
+        submit_to_testflight: false
+        submit_to_app_store: false
